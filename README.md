@@ -1,6 +1,7 @@
 # Blog Platform (CSC4201 Project)
 
-Microservice blogging platform. Five services plus RabbitMQ, deployed to one Kubernetes cluster.
+Microservice blogging platform. Five Python (FastAPI) services plus RabbitMQ, deployed to a
+k3s Kubernetes cluster running on a Google Compute Engine VM.
 
 ## Services and owners
 
@@ -17,7 +18,7 @@ Shared infrastructure (cluster, ingress, RabbitMQ, pipelines): Vince.
 ## Repo layout
 
 ```
-services/<name>/    source code and Dockerfile for one service
+services/<name>/    main.py, requirements.txt, Dockerfile for one service
 k8s/<name>/         Deployment and Service for that service
 k8s/ingress.yaml    routes each path prefix to a service
 k8s/rabbitmq.yaml   message broker
@@ -42,6 +43,17 @@ deploys independently. `infra.yml` applies the shared ingress and RabbitMQ manif
    kubectl get pods
    curl http://<cluster-ip>/api/auth/healthz
    ```
+
+## Running a service locally
+
+```
+cd services/auth
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+SERVICE_NAME=auth API_PREFIX=/api/auth uvicorn main:app --reload --port 8080
+```
+
+Interactive API docs are at `http://localhost:8080/api/auth/docs`.
 
 ## Working agreements
 
