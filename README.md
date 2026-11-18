@@ -60,3 +60,4 @@ Interactive API docs are at `http://localhost:8080/api/auth/docs`.
 
 - Work on branches and merge through pull requests.
 - Tell each other before editing `k8s/ingress.yaml`, `k8s/rabbitmq.yaml`, or the API/event docs.
+- Check for workflow updates
