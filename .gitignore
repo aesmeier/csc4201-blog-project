@@ -1,0 +1,4 @@
+node_modules/
+k3s.yaml
+kubeconfig*
+.env

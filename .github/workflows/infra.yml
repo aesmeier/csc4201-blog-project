@@ -1,0 +1,26 @@
+name: infra
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'k8s/ingress.yaml'
+      - 'k8s/rabbitmq.yaml'
+      - '.github/workflows/infra.yml'
+  workflow_dispatch:
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure kubectl
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+      - name: Apply shared resources
+        run: |
+          kubectl apply -f k8s/rabbitmq.yaml
+          kubectl apply -f k8s/ingress.yaml
+          kubectl rollout status deployment/rabbitmq --timeout=180s
