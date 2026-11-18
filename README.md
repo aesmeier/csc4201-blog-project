@@ -1,7 +1,7 @@
 # Blog Platform (CSC4201 Project)
 
 Microservice blogging platform. Five Python (FastAPI) services plus RabbitMQ, deployed to a
-k3s Kubernetes cluster running on a Google Compute Engine VM.
+GKE Autopilot cluster on Google Cloud. Images are stored in Artifact Registry.
 
 ## Services and owners
 
@@ -29,20 +29,21 @@ k8s/rabbitmq.yaml   message broker
 
 Each service has its own GitHub Actions workflow that runs only when files under
 `services/<name>/` or `k8s/<name>/` change. It builds a Docker image, pushes it to
-GitHub Container Registry, and deploys it to the cluster, so each service builds and
-deploys independently. `infra.yml` applies the shared ingress and RabbitMQ manifests.
+Artifact Registry (`us-central1-docker.pkg.dev/blog-project-av/blog-repo/<name>`), and
+deploys it to the GKE cluster `blog-cluster`, so each service builds and deploys
+independently. `infra.yml` applies the shared ingress and RabbitMQ manifests.
 
-## One-time setup
+Pipelines authenticate with a Google Cloud service account whose JSON key is stored in
+the GitHub secret `GCP_SA_KEY`.
 
-1. Create the cluster and save its kubeconfig.
-2. Add the repo secret `KUBECONFIG_B64` (base64 of the kubeconfig, no newlines).
-3. Push to `main`. After each service's first successful run, set its package to
-   Public in GitHub Packages so the cluster can pull it.
-4. Check the deployment:
-   ```
-   kubectl get pods
-   curl http://<cluster-ip>/api/auth/healthz
-   ```
+## Checking the deployment
+
+```
+gcloud container clusters get-credentials blog-cluster --region us-central1
+kubectl get pods
+kubectl get ingress blog
+curl http://<INGRESS_IP>/api/auth/healthz
+```
 
 ## Running a service locally
 

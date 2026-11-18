@@ -9,18 +9,36 @@ on:
       - '.github/workflows/infra.yml'
   workflow_dispatch:
 
+env:
+  CLUSTER: blog-cluster
+  REGION: us-central1
+
 jobs:
   apply:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Configure kubectl
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: gke-gcloud-auth-plugin
+
+      - name: Get GKE credentials
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          location: ${{ env.REGION }}
+
       - name: Apply shared resources
         run: |
           kubectl apply -f k8s/rabbitmq.yaml
           kubectl apply -f k8s/ingress.yaml
-          kubectl rollout status deployment/rabbitmq --timeout=180s
+          kubectl rollout status deployment/rabbitmq --timeout=300s

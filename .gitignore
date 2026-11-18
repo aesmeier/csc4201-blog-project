@@ -3,5 +3,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 .env
-k3s.yaml
+*-key.json
+gcp-key*.json
 kubeconfig*
