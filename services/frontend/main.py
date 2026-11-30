@@ -1,31 +1,30 @@
-import os
+"""Frontend service: serves the web app (a single-page app in /static).
+
+It contains no business logic. The browser calls the Auth, Post, Comment and Notification
+services directly through the gateway at /api/..., and this service only hands out the page.
+Any non-API path returns index.html so deep links like /posts/<id> work on refresh.
+"""
+from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
-SERVICE_NAME = os.getenv("SERVICE_NAME", "service")
-API_PREFIX = os.getenv("API_PREFIX", "")
+STATIC = Path(__file__).parent / "static"
 
-# Interactive API docs live under the service's own prefix so they are
-# reachable through the ingress (e.g. /api/auth/docs).
-app = FastAPI(
-    title=f"blog-{SERVICE_NAME}",
-    docs_url=f"{API_PREFIX}/docs" if API_PREFIX else None,
-    redoc_url=None,
-    openapi_url=f"{API_PREFIX}/openapi.json" if API_PREFIX else None,
-)
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
-def health():
-    return {"status": "ok", "service": SERVICE_NAME}
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    return {"status": "ok", "service": "frontend"}
 
 
-# Health checks. Register these BEFORE any /{id} style routes.
-app.add_api_route("/healthz", health, methods=["GET"], include_in_schema=False)
-if API_PREFIX:
-    app.add_api_route(f"{API_PREFIX}/healthz", health, methods=["GET"])
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def index():
-    return f"<h1>{SERVICE_NAME} service</h1>"
+@app.get("/{path:path}", include_in_schema=False)
+def spa(path: str):
+    if path == "api" or path.startswith("api/"):
+        return JSONResponse({"error": {"code": "NOT_FOUND", "message": "Not found"}}, status_code=404)
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})

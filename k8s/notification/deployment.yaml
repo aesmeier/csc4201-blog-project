@@ -22,22 +22,57 @@ spec:
               value: "notification"
             - name: API_PREFIX
               value: "/api/notifications"
+            # POSTGRES_PASSWORD must be defined before DATABASE_URL uses it.
+            # The database (notificationdb) is created automatically on first start.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: blog-secrets
+                  key: postgres-password
+            - name: DATABASE_URL
+              value: "postgresql+psycopg://blog:$(POSTGRES_PASSWORD)@postgres:5432/notificationdb"
+            - name: RABBITMQ_URL
+              value: "amqp://blog:change-me@rabbitmq:5672/%2F"
+            - name: AUTH_MODE
+              value: "jwks"
+            - name: AUTH_JWKS_URL
+              value: "http://auth/api/auth/.well-known/jwks.json"
+            # Optional email delivery. Without smtp-host, emails are only written to the log.
+            # Create these keys in the notification-secrets Secret (see README).
+            - name: SMTP_HOST
+              valueFrom: { secretKeyRef: { name: notification-secrets, key: smtp-host, optional: true } }
+            - name: SMTP_PORT
+              valueFrom: { secretKeyRef: { name: notification-secrets, key: smtp-port, optional: true } }
+            - name: SMTP_USER
+              valueFrom: { secretKeyRef: { name: notification-secrets, key: smtp-user, optional: true } }
+            - name: SMTP_PASSWORD
+              valueFrom: { secretKeyRef: { name: notification-secrets, key: smtp-password, optional: true } }
+            - name: SMTP_FROM
+              valueFrom: { secretKeyRef: { name: notification-secrets, key: smtp-from, optional: true } }
+            # Used to turn links in emails into full URLs, e.g. http://34.1.2.3
+            - name: PUBLIC_BASE_URL
+              value: ""
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 3
             periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 10
-            periodSeconds: 10
+            periodSeconds: 15
+            failureThreshold: 4
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 250m
+              cpu: 200m
               memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi

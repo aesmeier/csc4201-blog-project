@@ -22,22 +22,48 @@ spec:
               value: "comment"
             - name: API_PREFIX
               value: "/api/comments"
+            # POSTGRES_PASSWORD must be defined before DATABASE_URL uses it
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: blog-secrets
+                  key: postgres-password
+            - name: DATABASE_URL
+              value: "postgresql+psycopg://blog:$(POSTGRES_PASSWORD)@postgres:5432/commentdb"
+            - name: RABBITMQ_URL
+              value: "amqp://blog:change-me@rabbitmq:5672/%2F"
+            # "jwks" verifies RS256 tokens from the Auth service. Use "dev" only to test Post/Comment
+            # on their own with tokens from tools/make_token.py (HS256).
+            - name: AUTH_MODE
+              value: "jwks"
+            - name: AUTH_JWKS_URL
+              value: "http://auth/api/auth/.well-known/jwks.json"
+            - name: DEV_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: blog-secrets
+                  key: dev-jwt-secret
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 3
             periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 10
-            periodSeconds: 10
+            periodSeconds: 15
+            failureThreshold: 4
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 250m
+              cpu: 100m
               memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi

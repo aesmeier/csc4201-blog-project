@@ -6,6 +6,7 @@ on:
     paths:
       - 'k8s/ingress.yaml'
       - 'k8s/rabbitmq.yaml'
+      - 'k8s/postgres.yaml'
       - '.github/workflows/infra.yml'
   workflow_dispatch:
 
@@ -39,6 +40,8 @@ jobs:
 
       - name: Apply shared resources
         run: |
+          kubectl apply -f k8s/postgres.yaml
           kubectl apply -f k8s/rabbitmq.yaml
           kubectl apply -f k8s/ingress.yaml
+          kubectl rollout status deployment/postgres --timeout=300s
           kubectl rollout status deployment/rabbitmq --timeout=300s

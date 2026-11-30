@@ -6,3 +6,4 @@ __pycache__/
 *-key.json
 gcp-key*.json
 kubeconfig*
+*.pem

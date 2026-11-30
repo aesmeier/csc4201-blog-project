@@ -22,22 +22,60 @@ spec:
               value: "auth"
             - name: API_PREFIX
               value: "/api/auth"
+            # POSTGRES_PASSWORD must be defined before DATABASE_URL uses it.
+            # The database (authdb) is created automatically on first start.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: blog-secrets
+                  key: postgres-password
+            - name: DATABASE_URL
+              value: "postgresql+psycopg://blog:$(POSTGRES_PASSWORD)@postgres:5432/authdb"
+            - name: RABBITMQ_URL
+              value: "amqp://blog:change-me@rabbitmq:5672/%2F"
+            # RS256 signing key (PEM) from the auth-secrets Secret; see README.
+            - name: JWT_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: auth-secrets
+                  key: jwt-private-key
+            # Creates the first admin account (username "admin") if it does not exist.
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: auth-secrets
+                  key: admin-password
+                  optional: true
+            # Creates demo accounts alice (poster) and bob (commenter). Set to "false" to turn off.
+            - name: SEED_DEMO_USERS
+              value: "true"
+            - name: DEMO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: auth-secrets
+                  key: demo-password
+                  optional: true
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 3
             periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 10
-            periodSeconds: 10
+            periodSeconds: 15
+            failureThreshold: 4
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 250m
+              cpu: 200m
               memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
