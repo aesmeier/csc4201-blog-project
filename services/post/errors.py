@@ -29,9 +29,7 @@ class ApiError(Exception):
 
 
 def _body(code: str, message: str, details=None) -> dict:
-    err = {"code": code, "message": message}
-    if details:
-        err["details"] = details
+    err = {"code": code, "message": message, "details": details or {}}
     return {"error": err}
 
 
