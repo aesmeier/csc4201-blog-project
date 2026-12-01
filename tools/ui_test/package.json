@@ -1,0 +1,6 @@
+{
+  "name": "blog-ui-test",
+  "private": true,
+  "scripts": { "test": "node ui_test.js" },
+  "dependencies": { "jsdom": "^25.0.1" }
+}
