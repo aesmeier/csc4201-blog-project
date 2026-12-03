@@ -14,6 +14,8 @@ class CommentCreate(BaseModel):
     body: str = Field(min_length=1, max_length=5000)
     parent_id: Optional[str] = None
 
+class CommentEdit(BaseModel):
+    body: str = Field(min_length=1, max_length=2000)
 
 class CommentOut(BaseModel):
     id: str
@@ -22,7 +24,7 @@ class CommentOut(BaseModel):
     author: AuthorOut
     body: str
     status: str
-    rejection_reason: Optional[str] = None
+    reason: Optional[str] = None
     created_at: datetime
     replies: list["CommentOut"] = Field(default_factory=list)
 

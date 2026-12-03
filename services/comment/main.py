@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, Query, Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -16,7 +16,7 @@ from db import SessionLocal, get_db, init_db
 from errors import ApiError
 from handlers import handle_event
 from models import Comment
-from schemas import AuthorOut, CommentCreate, CommentList, CommentOut
+from schemas import AuthorOut, CommentCreate, CommentEdit, CommentList, CommentOut
 from security import User, optional_user, require_role
 
 log = logging.getLogger("comment")
@@ -85,7 +85,7 @@ def to_out(c: Comment) -> CommentOut:
         id=str(c.id), post_id=c.post_id,
         parent_id=str(c.parent_id) if c.parent_id else None,
         author=AuthorOut(id=c.author_id, username=c.author_username),
-        body=c.body, status=c.status, rejection_reason=c.rejection_reason,
+        body="[deleted]" if c.status == "DELETED" else c.body, status=c.status, reason=c.rejection_reason,
         created_at=c.created_at,
     )
 
@@ -124,7 +124,7 @@ def submit_comment(body: CommentCreate, db: Session = Depends(get_db),
 @app.get("/api/comments", response_model=CommentList)
 def list_comments(post_id: str = Query(min_length=1), db: Session = Depends(get_db),
                   user: Optional[User] = Depends(optional_user)):
-    show = Comment.status == "VISIBLE"
+    show = Comment.status.in_(["VISIBLE", "DELETED"])
     if user is not None:
         show = or_(show, (Comment.status == "PENDING") & (Comment.author_id == user.id))
     rows = db.scalars(
@@ -133,10 +133,47 @@ def list_comments(post_id: str = Query(min_length=1), db: Session = Depends(get_
 
     top = {c.id: to_out(c) for c in rows if c.parent_id is None}
     for c in rows:
-        if c.parent_id is not None and c.parent_id in top:
+        if c.parent_id in top and c.status != "DELETED":
             top[c.parent_id].replies.append(to_out(c))
-    return CommentList(items=list(top.values()))
+    items = [t for t in top.values() if t.status != "DELETED" or t.replies]
+    return CommentList(items=items)
 
+@app.get("/api/comments/mine", response_model=CommentList)
+def my_comments(status: Optional[str] = Query(default=None, pattern="^(PENDING|VISIBLE|REJECTED|DELETED)$"),
+                db: Session = Depends(get_db), user: User = Depends(require_role("commenter"))):
+    stmt = select(Comment).where(Comment.author_id == user.id)
+    if status:
+        stmt = stmt.where(Comment.status == status)
+    rows = db.scalars(stmt.order_by(Comment.created_at.desc())).all()
+    return CommentList(items=[to_out(c) for c in rows])
+
+@app.put("/api/comments/{comment_id}", response_model=CommentOut)
+def edit_comment(comment_id: str, body: CommentEdit, db: Session = Depends(get_db),
+                 user: User = Depends(require_role("commenter"))):
+    c = db.get(Comment, parse_id(comment_id))
+    if c is None or (c.author_id != user.id and c.status != "VISIBLE"):
+        raise ApiError(404, "NOT_FOUND", "Comment not found")
+    if c.author_id != user.id:
+        raise ApiError(403, "FORBIDDEN", "Only the author can edit this comment")
+    if c.status != "VISIBLE":
+        raise ApiError(409, "CONFLICT", f"Cannot edit a comment that is {c.status}")
+    c.body = body.body
+    db.commit()
+    db.refresh(c)
+    return to_out(c)
+
+
+@app.delete("/api/comments/{comment_id}", status_code=204)
+def delete_comment(comment_id: str, db: Session = Depends(get_db),
+                   user: User = Depends(require_role("commenter"))):
+    c = db.get(Comment, parse_id(comment_id))
+    if c is None or (c.author_id != user.id and not user.is_admin and c.status != "VISIBLE"):
+        raise ApiError(404, "NOT_FOUND", "Comment not found")
+    if c.author_id != user.id and not user.is_admin:
+        raise ApiError(403, "FORBIDDEN", "Only the author or an admin can delete this comment")
+    c.status = "DELETED"
+    db.commit()
+    return Response(status_code=204)
 
 @app.get("/api/comments/{comment_id}", response_model=CommentOut)
 def get_comment(comment_id: str, db: Session = Depends(get_db),
