@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -13,7 +13,7 @@ class PostCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1)
     categories: list[str] = Field(default_factory=list)
-    status: Literal["DRAFT", "PUBLISHED"] = "DRAFT"
+    status: Literal["draft", "published"] = "draft"
     comments_enabled: bool = True
 
 
@@ -21,7 +21,7 @@ class PostUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
     body: Optional[str] = Field(default=None, min_length=1)
     categories: Optional[list[str]] = None
-    status: Optional[Literal["DRAFT", "PUBLISHED"]] = None
+    status: Optional[Literal["draft", "published"]] = None
     comments_enabled: Optional[bool] = None
 
 

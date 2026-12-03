@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import uuid
 
 import events
@@ -18,7 +18,7 @@ def _decide(db, data: dict):
     reason = None
     if post is None:
         reason = "POST_NOT_FOUND"
-    elif post.status != "PUBLISHED":
+    elif post.status != "published":
         reason = "POST_NOT_PUBLISHED"
     elif not post.comments_enabled:
         reason = "COMMENTS_DISABLED"

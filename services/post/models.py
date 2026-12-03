@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -36,7 +36,7 @@ class Post(Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     author_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     author_username: Mapped[str] = mapped_column(String(64), nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="DRAFT")  # DRAFT | PUBLISHED
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")  # DRAFT | PUBLISHED
     comments_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)

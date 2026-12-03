@@ -1,6 +1,6 @@
-﻿import uuid
+import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Query
@@ -45,7 +45,7 @@ def healthz():
 
 def excerpt(body: str, n: int = 200) -> str:
     body = body.strip()
-    return body if len(body) <= n else body[:n].rstrip() + "…"
+    return body if len(body) <= n else body[:n].rstrip() + "�"
 
 
 def to_summary(p: Post) -> PostSummary:
@@ -65,10 +65,10 @@ def to_detail(p: Post) -> PostDetail:
 def visible(user: Optional[User]):
     """Published posts are public; drafts only for their author and admins."""
     if user is None:
-        return Post.status == "PUBLISHED"
+        return Post.status == "published"
     if user.is_admin:
         return Post.id.is_not(None)
-    return or_(Post.status == "PUBLISHED", Post.author_id == user.id)
+    return or_(Post.status == "published", Post.author_id == user.id)
 
 
 @app.get("/api/categories", response_model=CategoryList)
@@ -77,7 +77,7 @@ def list_categories(db: Session = Depends(get_db)):
         select(Category.name, func.count(Post.id))
         .select_from(Category)
         .outerjoin(post_categories, post_categories.c.category_id == Category.id)
-        .outerjoin(Post, and_(Post.id == post_categories.c.post_id, Post.status == "PUBLISHED"))
+        .outerjoin(Post, and_(Post.id == post_categories.c.post_id, Post.status == "published"))
         .group_by(Category.name)
         .order_by(Category.name)
     ).all()
@@ -98,9 +98,9 @@ def list_posts(
     user: Optional[User] = Depends(optional_user),
 ):
     when = func.coalesce(Post.published_at, Post.created_at)
-    filters = [visible(user)]
+    filters = [Post.status == "published"]
     if category:
-        filters.append(Post.categories.any(Category.name == category))
+        filters.append(Post.categories.any(Category.name == category.strip().lower()))
     if author:
         filters.append(or_(Post.author_id == author, Post.author_username == author))
     if date_from:
@@ -127,7 +127,7 @@ def list_posts(
 
 def get_category_objs(db: Session, names: list[str]) -> list[Category]:
     out = []
-    for raw in dict.fromkeys(n.strip() for n in names if n.strip()):
+    for raw in dict.fromkeys(n.strip().lower() for n in names if n.strip()):
         cat = db.scalar(select(Category).where(Category.name == raw))
         if cat is None:
             cat = Category(name=raw)
@@ -159,6 +159,17 @@ def publish_post_event(p: Post) -> None:
         "published_at": events.iso(p.published_at),
     })
 
+@app.get("/api/posts/mine", response_model=PostList)
+def my_posts(status: Optional[str] = Query(default=None, pattern="^(draft|published)$"),
+             page: int = Query(default=1, ge=1), page_size: int = Query(default=20, ge=1, le=100),
+             db: Session = Depends(get_db), user: User = Depends(require_role("poster"))):
+    filters = [Post.author_id == user.id]
+    if status:
+        filters.append(Post.status == status)
+    total = db.scalar(select(func.count()).select_from(Post).where(*filters)) or 0
+    rows = db.scalars(select(Post).where(*filters).order_by(Post.updated_at.desc())
+                      .offset((page - 1) * page_size).limit(page_size)).all()
+    return PostList(items=[to_summary(p) for p in rows], page=page, page_size=page_size, total=total)
 
 @app.get("/api/posts/{post_id}", response_model=PostDetail)
 def get_post(post_id: str, db: Session = Depends(get_db), user: Optional[User] = Depends(optional_user)):
@@ -175,7 +186,7 @@ def related_posts(post_id: str, db: Session = Depends(get_db), user: Optional[Us
     rows = db.execute(
         select(Post)
         .join(post_categories, post_categories.c.post_id == Post.id)
-        .where(post_categories.c.category_id.in_(cat_ids), Post.id != post.id, Post.status == "PUBLISHED")
+        .where(post_categories.c.category_id.in_(cat_ids), Post.id != post.id, Post.status == "published")
         .group_by(Post.id)
         .order_by(shared.desc(), Post.published_at.desc())
         .limit(5)
@@ -190,17 +201,29 @@ def create_post(body: PostCreate, db: Session = Depends(get_db), user: User = De
         status=body.status, comments_enabled=body.comments_enabled,
     )
     post.categories = get_category_objs(db, body.categories)
-    if body.status == "PUBLISHED":
-        post.published_at = datetime.now(post.created_at.tzinfo) if post.created_at else None
-        from datetime import timezone
+    if body.status == "published":
         post.published_at = datetime.now(timezone.utc)
     db.add(post)
     db.commit()
     db.refresh(post)
-    if post.status == "PUBLISHED":
+    if post.status == "published":
         publish_post_event(post)
     return to_detail(post)
 
+@app.post("/api/posts/{post_id}/publish", response_model=PostDetail)
+def publish_post(post_id: str, db: Session = Depends(get_db),
+                 user: User = Depends(require_role("poster"))):
+    post = load_visible(db, post_id, user)
+    if post.author_id != user.id and not user.is_admin:
+        raise ApiError(403, "FORBIDDEN", "Only the author or an admin can publish this post")
+    if post.status == "published":
+        raise ApiError(409, "CONFLICT", "Post is already published")
+    post.status = "published"
+    post.published_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(post)
+    publish_post_event(post)
+    return to_detail(post)
 
 @app.put("/api/posts/{post_id}", response_model=PostDetail)
 @app.patch("/api/posts/{post_id}", response_model=PostDetail)
@@ -220,7 +243,7 @@ def update_post(post_id: str, body: PostUpdate, db: Session = Depends(get_db),
     if body.categories is not None:
         post.categories = get_category_objs(db, body.categories)
     if body.status is not None and body.status != post.status:
-        if body.status == "PUBLISHED":
+        if body.status == "published":
             post.published_at = datetime.now(timezone.utc)
             newly_published = True
         post.status = body.status
